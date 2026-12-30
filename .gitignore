@@ -1,0 +1,19 @@
+# 运行时数据与密钥
+/data/
+/qing-data/
+*.db
+*.db-shm
+*.db-wal
+session.key
+root-password.txt
+
+# 构建产物
+/dist/
+*.exe
+*.rwmod
+
+# 本地工具与计划文档
+.idea/
+.vscode/
+.trae/
+*.local.md

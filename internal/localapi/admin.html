@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>铁锈工坊 · 轻后端</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font: 14px/1.6 system-ui, "Microsoft YaHei", sans-serif; color: #222; background: #f6f6f6; }
+  main { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  section { background: #fff; border: 1px solid #ddd; padding: 16px; margin-top: 16px; }
+  .muted { color: #777; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; }
+  .row > div { flex: 1 1 260px; }
+  label { display: block; margin-top: 8px; }
+  input { width: 100%; padding: 6px 8px; border: 1px solid #ccc; font: inherit; }
+  button { padding: 6px 14px; border: 1px solid #888; background: #fff; cursor: pointer; font: inherit; }
+  button:hover { background: #eee; }
+  button.primary { background: #222; color: #fff; border-color: #222; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  th, td { border: 1px solid #ddd; padding: 5px 8px; text-align: left; word-break: break-all; }
+  th { background: #f0f0f0; font-weight: 600; }
+  .status { display: inline-block; padding: 1px 8px; border: 1px solid #aaa; font-size: 12px; }
+  .ok { color: #1a7f37; border-color: #1a7f37; }
+  .bad { color: #b42318; border-color: #b42318; }
+  .msg { margin-top: 8px; min-height: 20px; }
+  .hidden { display: none; }
+  code { background: #f0f0f0; padding: 1px 5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>铁锈工坊 · 轻后端</h1>
+  <div class="muted">主机管理页面 · <span id="health" class="status">检测中</span></div>
+
+  <section id="loginBox">
+    <h2>管理员登录</h2>
+    <form id="loginForm">
+      <label>用户名<input id="loginUser" autocomplete="username" required></label>
+      <label>密码<input id="loginPass" type="password" autocomplete="current-password" required></label>
+      <div style="margin-top:12px"><button class="primary" type="submit">登录</button></div>
+    </form>
+    <div id="loginMsg" class="msg bad"></div>
+  </section>
+
+  <div id="app" class="hidden">
+    <section>
+      <h2>服务器信息 <button id="logoutBtn" style="float:right">退出登录</button></h2>
+      <div class="row">
+        <div>
+          <div>监听地址：<span id="infoListen">-</span></div>
+          <div>局域网地址：<span id="infoAddresses">-</span></div>
+          <div>数据目录：<span id="infoDataDir">-</span></div>
+        </div>
+        <div>
+          <div>版本：<span id="infoVersion">-</span></div>
+          <div>账号数：<span id="infoUsers">-</span></div>
+          <div>仓库数：<span id="infoRepos">-</span></div>
+        </div>
+      </div>
+      <div style="margin-top:10px">玩家本机代理命令：<code id="agentHint">-</code></div>
+    </section>
+
+    <section>
+      <h2>账号管理</h2>
+      <form id="createForm" class="row">
+        <div><label>用户名（2-32 字符）<input id="newUser" required></label></div>
+        <div><label>密码（8-64 字符）<input id="newPass" type="password" required></label></div>
+        <div><label>显示名（可选）<input id="newDisplay"></label></div>
+        <div style="align-self:end"><button class="primary" type="submit">创建账号</button></div>
+      </form>
+      <div id="createMsg" class="msg"></div>
+      <table>
+        <thead><tr><th>ID</th><th>用户名</th><th>显示名</th><th>角色</th><th>状态</th></tr></thead>
+        <tbody id="accountRows"></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>仓库列表</h2>
+      <table>
+        <thead><tr><th>标识</th><th>名称</th><th>所有者</th><th>可见性</th><th>最新版本</th><th>文件数</th><th>版本数</th><th>大小</th><th>更新时间</th></tr></thead>
+        <tbody id="repoRows"></tbody>
+      </table>
+    </section>
+  </div>
+</main>
+<script>
+(function () {
+  var token = sessionStorage.getItem('qing_token') || '';
+  var $ = function (id) { return document.getElementById(id); };
+
+  function api(path, options) {
+    options = options || {};
+    var headers = { 'Accept': 'application/json' };
+    if (options.body) headers['Content-Type'] = 'application/json';
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    return fetch(path, {
+      method: options.method || 'GET',
+      headers: headers,
+      body: options.body ? JSON.stringify(options.body) : undefined
+    }).then(function (res) {
+      return res.json().catch(function () { return { success: false, message: '响应解析失败' }; });
+    });
+  }
+
+  function textCell(tr, value) {
+    var td = document.createElement('td');
+    td.textContent = value === null || value === undefined ? '' : String(value);
+    tr.appendChild(td);
+  }
+
+  function formatSize(bytes) {
+    bytes = Number(bytes) || 0;
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    if (bytes < 1024 * 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+    return (bytes / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+  }
+
+  function formatTime(sec) {
+    if (!sec) return '-';
+    var d = new Date(Number(sec) * 1000);
+    return isNaN(d.getTime()) ? String(sec) : d.toLocaleString();
+  }
+
+  function setHealth(ok) {
+    var el = $('health');
+    el.textContent = ok ? '运行中' : '未连接';
+    el.className = 'status ' + (ok ? 'ok' : 'bad');
+  }
+
+  function showLogin(message) {
+    $('app').classList.add('hidden');
+    $('loginBox').classList.remove('hidden');
+    $('loginMsg').textContent = message || '';
+  }
+
+  function showApp() {
+    $('loginBox').classList.add('hidden');
+    $('app').classList.remove('hidden');
+  }
+
+  function loadInfo() {
+    return api('/api/local/info').then(function (res) {
+      if (!res.success) return;
+      var d = res.data;
+      $('infoListen').textContent = d.listen || '-';
+      $('infoAddresses').textContent = (d.addresses && d.addresses.length) ? d.addresses.join(' , ') : '仅本机';
+      $('infoDataDir').textContent = d.dataDir || '-';
+      $('infoVersion').textContent = d.version || '-';
+      $('infoUsers').textContent = d.userCount;
+      $('infoRepos').textContent = d.repoCount;
+      $('agentHint').textContent = d.agentHint || '-';
+    });
+  }
+
+  function loadAccounts() {
+    return api('/api/local/accounts').then(function (res) {
+      var tbody = $('accountRows');
+      tbody.innerHTML = '';
+      if (!res.success) return;
+      var items = (res.data && res.data.items) || [];
+      if (!items.length) {
+        var tr = document.createElement('tr');
+        var td = document.createElement('td');
+        td.colSpan = 5;
+        td.textContent = '暂无账号';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+      items.forEach(function (a) {
+        var tr = document.createElement('tr');
+        textCell(tr, a.id);
+        textCell(tr, a.username);
+        textCell(tr, a.displayName);
+        textCell(tr, a.role >= 100 ? '管理员' : '普通用户');
+        textCell(tr, a.status === 1 ? '正常' : '禁用');
+        tbody.appendChild(tr);
+      });
+    });
+  }
+
+  function loadRepos() {
+    return api('/api/local/repos').then(function (res) {
+      var tbody = $('repoRows');
+      tbody.innerHTML = '';
+      if (!res.success) return;
+      var items = (res.data && res.data.items) || [];
+      if (!items.length) {
+        var tr = document.createElement('tr');
+        var td = document.createElement('td');
+        td.colSpan = 9;
+        td.textContent = '暂无仓库';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+      items.forEach(function (r) {
+        var tr = document.createElement('tr');
+        textCell(tr, r.slug);
+        textCell(tr, r.title);
+        textCell(tr, r.ownerUsername || '-');
+        textCell(tr, r.visibility);
+        textCell(tr, r.headVersionNo);
+        textCell(tr, r.fileCount);
+        textCell(tr, r.versionCount);
+        textCell(tr, formatSize(r.totalSize));
+        textCell(tr, formatTime(r.updatedAt));
+        tbody.appendChild(tr);
+      });
+    });
+  }
+
+  function loadAll() {
+    return api('/api/me').then(function (res) {
+      if (!res.success) {
+        token = '';
+        sessionStorage.removeItem('qing_token');
+        showLogin('登录已失效，请重新登录');
+        return;
+      }
+      var user = (res.data && res.data.user) || res.data || {};
+      if (!user.role || Number(user.role) < 100) {
+        token = '';
+        sessionStorage.removeItem('qing_token');
+        showLogin('请使用管理员账号登录');
+        return;
+      }
+      showApp();
+      return Promise.all([loadInfo(), loadAccounts(), loadRepos()]).catch(function () {});
+    });
+  }
+
+  fetch('/health').then(function (r) { setHealth(r.ok); }).catch(function () { setHealth(false); });
+
+  $('loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    $('loginMsg').textContent = '';
+    api('/api/auth/login', {
+      method: 'POST',
+      body: { username: $('loginUser').value.trim(), password: $('loginPass').value }
+    }).then(function (res) {
+      if (!res.success) {
+        $('loginMsg').textContent = res.message || '登录失败';
+        return;
+      }
+      token = (res.data && res.data.token) || '';
+      sessionStorage.setItem('qing_token', token);
+      $('loginPass').value = '';
+      loadAll();
+    }).catch(function () {
+      $('loginMsg').textContent = '无法连接后端';
+    });
+  });
+
+  $('createForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var msg = $('createMsg');
+    msg.className = 'msg';
+    msg.textContent = '创建中...';
+    api('/api/local/accounts', {
+      method: 'POST',
+      body: {
+        username: $('newUser').value.trim(),
+        password: $('newPass').value,
+        displayName: $('newDisplay').value.trim()
+      }
+    }).then(function (res) {
+      if (!res.success) {
+        msg.className = 'msg bad';
+        msg.textContent = res.message || '创建失败';
+        return;
+      }
+      msg.className = 'msg ok';
+      msg.textContent = res.message || '已创建账号';
+      $('newUser').value = '';
+      $('newPass').value = '';
+      $('newDisplay').value = '';
+      loadAccounts();
+      loadInfo();
+    }).catch(function () {
+      msg.className = 'msg bad';
+      msg.textContent = '无法连接后端';
+    });
+  });
+
+  $('logoutBtn').addEventListener('click', function () {
+    api('/api/auth/logout', { method: 'POST' }).catch(function () {});
+    token = '';
+    sessionStorage.removeItem('qing_token');
+    showLogin('');
+  });
+
+  if (token) {
+    loadAll();
+  } else {
+    showLogin('');
+  }
+})();
+</script>
+</body>
+</html>
