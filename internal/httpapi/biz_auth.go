@@ -275,23 +275,18 @@ func (s *Server) localRegister(c *gin.Context, req bizRegisterRequest) {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "用户名已存在，或已注销"})
 		return
 	}
-	userId, err := platform.RegisterAccount(s.deps.DB, platform.RegisterAccountInput{
+	userId, err := s.deps.Emails.RegisterLocalAccount(platform.RegisterAccountInput{
 		Username:    username,
 		Password:    req.Password,
 		DisplayName: username,
 		Quota:       0,
-	})
+	}, email, 1)
+	if errors.Is(err, identity.ErrEmailAlreadyTaken) {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "邮箱已被使用"})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "注册失败，请稍后重试"})
-		return
-	}
-	// platform.RegisterAccount 只写网关注册固定列；本地 users 表没有数据库默认值，必须显式补齐。
-	if err := s.deps.DB.Exec(`UPDATE users SET role = 1, status = 1, "group" = 'default' WHERE id = ?`, userId).Error; err != nil {
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": "注册失败，请稍后重试"})
-		return
-	}
-	if err := s.deps.Emails.RecordVerifiedIdentity(userId, email); err != nil {
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": "注册成功但邮箱记录失败，请在设置中重新绑定"})
 		return
 	}
 	wireKey, _, err := s.deps.Sessions.Create(userId, username, identity.SessionSourceWeb, "")

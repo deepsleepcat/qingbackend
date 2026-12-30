@@ -118,6 +118,33 @@ func (s *EmailService) DeleteCode(email, purpose string) error {
 		Delete(&store.EmailVerification{}).Error
 }
 
+func (s *EmailService) RegisterLocalAccount(in platform.RegisterAccountInput, email string, role int) (int, error) {
+	email = NormalizeEmail(email)
+	taken, err := s.IsEmailTaken(email, 0)
+	if err != nil {
+		return 0, err
+	}
+	if taken {
+		return 0, ErrEmailAlreadyTaken
+	}
+	var id int
+	err = s.db.Transaction(func(tx *gorm.DB) error {
+		userID, err := platform.RegisterAccount(tx, in)
+		if err != nil {
+			return err
+		}
+		if err := tx.Exec(`UPDATE users SET role = ?, status = 1, "group" = 'default' WHERE id = ?`, role, userID).Error; err != nil {
+			return err
+		}
+		id = userID
+		return upsertIdentity(tx, userID, email, s.now())
+	})
+	if err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
 // RecordVerifiedIdentity 注册流程专用：验证码已在注册事务外消费成功，
 // 这里直接落社区邮箱身份（已验证状态）。
 func (s *EmailService) RecordVerifiedIdentity(userId int, email string) error {

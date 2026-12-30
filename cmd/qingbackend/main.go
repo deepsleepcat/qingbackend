@@ -115,25 +115,30 @@ func runHost(listen, dataDir string) error {
 		return err
 	}
 	cfg := config.Config{
-		Listen:               listen,
-		Environment:          "local",
-		LocalMode:            true,
-		SQLitePath:           filepath.Join(absData, "qing.db"),
-		SessionKeySecret:     secret,
-		SystemName:           "铁锈工坊轻后端",
-		ResourceDir:          filepath.Join(absData, "resources"),
-		AvatarDir:            filepath.Join(absData, "avatars"),
-		CloudbagDir:          filepath.Join(absData, "cloudbag"),
-		CloudBagRepoQuota:    2 << 30,
-		CloudBagUserQuota:    10 << 30,
-		CloudBagGlobalQuota:  50 << 30,
-		CloudBagExportLimit:  512 << 20,
-		PublicOrigin:         "http://localhost:3000",
+		Listen:              listen,
+		Environment:         "local",
+		LocalMode:           true,
+		SQLitePath:          filepath.Join(absData, "qing.db"),
+		SessionKeySecret:    secret,
+		SystemName:          "铁锈工坊轻后端",
+		ResourceDir:         filepath.Join(absData, "resources"),
+		AvatarDir:           filepath.Join(absData, "avatars"),
+		CloudbagDir:         filepath.Join(absData, "cloudbag"),
+		CloudBagRepoQuota:   2 << 30,
+		CloudBagUserQuota:   10 << 30,
+		CloudBagGlobalQuota: 50 << 30,
+		CloudBagExportLimit: 512 << 20,
+		PublicOrigin:        "http://localhost:3000",
 	}
 	db, err := store.Open(cfg)
 	if err != nil {
 		return err
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+	defer sqlDB.Close()
 	if err := store.Migrate(db); err != nil {
 		return err
 	}
@@ -361,20 +366,14 @@ func bootstrapRoot(db *gorm.DB, emails *identity.EmailService, dataDir string) (
 		password = random
 		generated = true
 	}
-	userId, err := platform.RegisterAccount(db, platform.RegisterAccountInput{
+	_, err := emails.RegisterLocalAccount(platform.RegisterAccountInput{
 		Username:    username,
 		Password:    password,
 		DisplayName: username,
 		Quota:       0,
-	})
+	}, strings.ToLower(username)+"@local.invalid", 100)
 	if err != nil {
 		return creds, fmt.Errorf("创建管理员账号失败: %w", err)
-	}
-	if err := db.Exec(`UPDATE users SET role = 100, status = 1, "group" = 'default' WHERE id = ?`, userId).Error; err != nil {
-		return creds, err
-	}
-	if err := emails.RecordVerifiedIdentity(userId, strings.ToLower(username)+"@local.invalid"); err != nil {
-		return creds, err
 	}
 	creds.Username = username
 	creds.Password = password

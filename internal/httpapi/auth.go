@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -203,7 +205,8 @@ func (s *Server) TurnstileCheck() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		rawRes, err := http.PostForm("https://challenges.cloudflare.com/turnstile/v0/siteverify", url.Values{
+		client := &http.Client{Timeout: 8 * time.Second}
+		rawRes, err := client.PostForm("https://challenges.cloudflare.com/turnstile/v0/siteverify", url.Values{
 			"secret":   {s.deps.Options.String("TurnstileSecretKey", "")},
 			"response": {response},
 			"remoteip": {c.ClientIP()},
@@ -218,7 +221,7 @@ func (s *Server) TurnstileCheck() gin.HandlerFunc {
 		}
 		defer rawRes.Body.Close()
 		var res turnstileCheckResponse
-		if err := json.NewDecoder(rawRes.Body).Decode(&res); err != nil {
+		if err := json.NewDecoder(io.LimitReader(rawRes.Body, 64<<10)).Decode(&res); err != nil {
 			c.JSON(http.StatusOK, gin.H{
 				"success": false,
 				"message": "Turnstile 校验失败，请稍后重试",

@@ -100,13 +100,13 @@ func (h *handler) info(c *gin.Context) {
 		"success": true,
 		"message": "",
 		"data": gin.H{
-			"version":    version.Version,
-			"listen":     h.deps.Listen,
-			"dataDir":    h.deps.DataDir,
-			"addresses":  addresses,
-			"userCount":  userCount,
-			"repoCount":  repoCount,
-			"agentHint":  agentHint,
+			"version":   version.Version,
+			"listen":    h.deps.Listen,
+			"dataDir":   h.deps.DataDir,
+			"addresses": addresses,
+			"userCount": userCount,
+			"repoCount": repoCount,
+			"agentHint": agentHint,
 		},
 	})
 }
@@ -233,22 +233,14 @@ func (h *handler) createAccount(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "用户名已存在，或已注销")
 		return
 	}
-	userId, err := platform.RegisterAccount(h.deps.DB, platform.RegisterAccountInput{
+	userId, err := h.deps.Emails.RegisterLocalAccount(platform.RegisterAccountInput{
 		Username:    username,
 		Password:    req.Password,
 		DisplayName: displayName,
 		Quota:       0,
-	})
+	}, strings.ToLower(username)+"@local.invalid", 1)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, "创建账号失败，请稍后重试")
-		return
-	}
-	if err := h.deps.DB.Exec(`UPDATE users SET role = 1, status = 1, "group" = 'default' WHERE id = ?`, userId).Error; err != nil {
-		fail(c, http.StatusInternalServerError, "创建账号失败，请稍后重试")
-		return
-	}
-	if err := h.deps.Emails.RecordVerifiedIdentity(userId, strings.ToLower(username)+"@local.invalid"); err != nil {
-		fail(c, http.StatusInternalServerError, "账号已创建，但邮箱记录失败")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

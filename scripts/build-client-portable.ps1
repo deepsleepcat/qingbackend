@@ -1,10 +1,11 @@
 param(
-  [string]$ClientDir = 'd:\xiangmu\mao\tx\ohmytx项目\ohmytx',
-  [string]$OutFile = 'd:\xiangmu\mao\tx\ohmytx后端\轻后端\铁锈工坊-本地便携版.exe'
+  [Parameter(Mandatory)][string]$ClientDir,
+  [string]$OutFile = (Join-Path $PSScriptRoot '..\铁锈工坊-本地便携版.exe')
 )
 
 $ErrorActionPreference = 'Stop'
-Set-Location $ClientDir
+$ClientDir = (Resolve-Path -LiteralPath $ClientDir).Path
+Set-Location -LiteralPath $ClientDir
 
 if (-not (Test-Path 'dist.prod.bak')) { Copy-Item -Recurse -LiteralPath 'dist' -Destination 'dist.prod.bak' }
 if (-not (Test-Path 'dist-electron.prod.bak')) { Copy-Item -Recurse -LiteralPath 'dist-electron' -Destination 'dist-electron.prod.bak' }

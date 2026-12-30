@@ -1,6 +1,8 @@
 # 轻后端（云仓库本地版 · Windows）
 
-基于现有 `community` Go 后端裁剪出的本地轻后端，只兼容云仓库功能，附带一个极简管理页面。
+铁锈工坊桌面客户端的配套本地后端，支持云仓库、本地账号和基础管理。仅适用于可信局域网或私有组网，不支持独立公网部署。
+
+Windows x64 发行包包含主机版和代理版，解压后按角色运行。桌面客户端需另行获取。升级前请关闭主机并备份整个 `data` 目录，再替换程序。
 
 第一版采用「单主机 + 每人本机代理」模式：
 
@@ -8,7 +10,7 @@
 - **玩家**：本机运行 `轻后端-代理版.exe`（或 `agent.bat`），把 `localhost:3000` 转发到主机。
 - **客户端**：使用纯客户端便携版 `铁锈工坊-本地便携版.exe`，端点固定为 `http://localhost:3000`，只负责连后端，不内置、不自动启动任何后端。主机版和代理版是两个独立程序，需要时分别启动。
 
-## 目录说明
+## 目录说明（含源码、构建产物和另行获取的客户端）
 
 ```
 轻后端\
@@ -53,17 +55,10 @@
 
 ## 客户端本地版
 
-客户端位于 `D:\xiangmu\mao\tx\ohmytx项目\ohmytx`，已完成本地版构建：
-
-- 渲染层构建时注入 `VITE_COMMUNITY_ENDPOINT=http://localhost:3000`；
-- 纯客户端便携版 `铁锈工坊-本地便携版.exe` 已把主进程默认社区地址改为 `http://localhost:3000`，双击即可，不需要环境变量，也不内置后端；
-- 开发调试仍可用 `启动客户端-本地版.bat`；
-- 原生产构建已备份为 `dist.prod.bak` 与 `dist-electron.prod.bak`（恢复时改回原名即可）。
-
-需要重新生成便携版客户端时，运行：
+如有配套客户端源码和已安装的依赖，可从后端仓库根目录运行，按实际位置指定客户端源码目录：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File "D:\xiangmu\mao\tx\ohmytx后端\轻后端\scripts\build-client-portable.ps1"
+pwsh -File ./scripts/build-client-portable.ps1 -ClientDir ../ohmytx
 ```
 
 脚本会自动构建渲染层、构建主进程、把主进程默认地址补丁为本地地址，并用 electron-builder 生成便携版 exe。
@@ -78,17 +73,17 @@ powershell -ExecutionPolicy Bypass -File "D:\xiangmu\mao\tx\ohmytx后端\轻后�
 - `session.key`：会话签名密钥（勿丢失，否则登录态失效）
 - `root-password.txt`：首次启动生成的管理员密码文件
 
-备份时直接复制整个 `data` 目录即可。
+停服后备份整个 `data` 目录，妥善保管其中的口令和密钥。
 
 ## 重新编译
 
 在 WSL 中执行：
 
 ```bash
-/mnt/d/xiangmu/mao/tx/ohmytx后端/轻后端/scripts/build-windows.sh
+bash scripts/build-windows.sh
 ```
 
-默认使用 `/srv/ohmytx-qa/source/.go-toolchain.EqmYHBPj/go/bin/go`，也可把 go 路径作为第一个参数传入。
+默认从 PATH 查找 go，也可通过 `GO_BIN` 或第一个参数指定。构建完成后用 `host.bat` 或 `agent.bat` 启动。
 
 ## 范围与限制
 
@@ -97,7 +92,13 @@ powershell -ExecutionPolicy Bypass -File "D:\xiangmu\mao\tx\ohmytx后端\轻后�
 - 第一版是单主机模式，不是无主机多节点同步；主机需要保持在线。
 - 建议只在局域网或组网内使用，不要直接暴露到公网。
 
-## 开源协议
+## 许可协议
+
+Source-Available License（源码可见，非 OSI 认证开源协议）
+
+SPDX-License-Identifier: LicenseRef-MITNC-1.1
+
+Copyright (c) 2026 猫猫sama
 
 本项目采用 **MITNC-1.1（MIT + No Capture License）**，完整协议见 `LICENSE`。
 

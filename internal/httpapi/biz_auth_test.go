@@ -19,6 +19,45 @@ import (
 	"ohmytx/community/internal/store"
 )
 
+func TestLocalRegistrationAtomic(t *testing.T) {
+	e := newTestEnv(t)
+	e.deps.Config.LocalMode = true
+	r := NewRouter(e.deps)
+	register := func(name, email string, want bool) {
+		t.Helper()
+		body := fmt.Sprintf(`{"username":%q,"password":"test-pass-123","email":%q}`, name, email)
+		w := doJSON(t, r, "POST", "/api/auth/register", body, "")
+		var result struct{ Success bool }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Success != want {
+			t.Fatalf("unexpected registration result for %s: %d, success=%v", name, w.Code, result.Success)
+		}
+	}
+	register("first", "test@example.org", true)
+	register("second", "TEST@example.org", false)
+	register("second", "", true)
+	if err := e.db.Exec(`CREATE TRIGGER reject_email BEFORE INSERT ON community_account_emails BEGIN SELECT RAISE(ABORT, 'test'); END`).Error; err != nil {
+		t.Fatal(err)
+	}
+	register("third", "", false)
+	if err := e.db.Exec(`DROP TRIGGER reject_email`).Error; err != nil {
+		t.Fatal(err)
+	}
+	register("third", "", true)
+}
+
+func TestLocalAuthRemainsUnlimited(t *testing.T) {
+	e := newTestEnv(t)
+	e.deps.Config.LocalMode = true
+	r := NewRouter(e.deps)
+	for _, path := range []string{"/api/auth/login", "/api/auth/register"} {
+		for i := 0; i <= criticalRateLimitNum; i++ {
+			if w := doJSON(t, r, "POST", path, "{}", ""); w.Code != 200 {
+				t.Fatalf("%s request %d: %d", path, i+1, w.Code)
+			}
+		}
+	}
+}
+
 // 产品协议层（/api/auth/*、/api/me）契约回归。
 // 移植自 new-api/controller/biz_auth_test.go；依赖 cookie 会话与网关
 // tokens 表的断言改为社区会话服务（community_sessions）路径。
