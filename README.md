@@ -101,7 +101,4 @@ powershell -ExecutionPolicy Bypass -File "D:\xiangmu\mao\tx\ohmytx后端\轻后�
 
 本项目采用 **MITNC-1.1（MIT + No Capture License）**，完整协议见 `LICENSE`。
 
-- SPDX 标识：`LicenseRef-MITNC-1.1`
-- 版权署名：猫猫sama
-- 该协议属于 Source-Available License，不是 OSI 认证的开源协议。
 - 协议原文来源：[the-shop/mitnc](https://github.com/the-shop/mitnc)。
